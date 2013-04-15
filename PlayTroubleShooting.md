@@ -54,4 +54,4 @@ framework/sbt/play.boot.properties에서,
         .bindFromRequest();
     final IssueComment comment = commentForm.get();
 
-Ebean 관련은 [PlayEbeanTroubleShooting](PlayEbeanTroubleShooting)
+## [PlayEbeanTroubleShooting](PlayEbeanTroubleShooting)
