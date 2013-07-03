@@ -384,3 +384,29 @@ AnswerMe @NotNull 설정되어 있는 필드에 null로 이미 저장되어 있�
 ### ManyToMany 관계를 선언했을 때 NullPointerException 발생
 
 양쪽 모두 mappedBy를 설정한 상태였다. 아마도 mappedBy와 관련된 exception이 발생했는데 이를 처리하는 코드에서 NullPointerException이 발생한 듯.
+
+### Cannot connect to database [default]
+
+DB가 손상되었을 수 있다.
+
+그렇다면 우선 recovery 툴로 DB의 덤프를 뜨고,
+
+    java -cp ~/src/play-2.1.0/repository/local/com.h2database/h2/1.3.168/jars/h2.jar org.h2.tools.Recover
+
+h2-browser를 통해 적용한다.
+
+    play
+    ...
+    > h2-browser
+
+다음의 SQL 을 실행
+
+    RUNSCRIPT FROM 'nforge.h2.sql'
+
+### OptimisticLockException: Data has changed
+
+다음과 같은 예외가 발생한다면,
+
+    [OptimisticLockException: Data has changed. updated [0] rows sql[update attachment set project_id=?, container_type=? where id=? and name=? and hash=? and project_id=? and container_type=? and mime_type=? and size=? and container_id=?] bind[null]]
+
+현재 update하려고 하는 entity가 이미 다른 곳에서 변경되었을 가능성이 있다.
