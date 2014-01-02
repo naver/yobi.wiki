@@ -135,7 +135,7 @@ unittest중에는 반드시 getter를 사용해야만 하는 경우도 있다.
     assertThat(issue.assignee.user.id).isEqualTo(1l); // Fail. you MUST use getter.
     assertThat(issue.assignee.getUser().id).isEqualTo(1l); // Success.
 
-### bean 삭제시 왜래키 참조 무결성 에러
+### bean 삭제시 외래키 참조 무결성 에러
 
 OneToMany와 ManyToOne으로 bidirectional 한 관계인 두 entity가 있을 때, One 쪽의 entity가 삭제되면 자동으로 Many쪽의 entity에서 One쪽의 entity에 대한 참조도 사라져야 할 것 같은데 그렇게 되지 않는다. 결국 이로 인해 참조 무결성 에러가 발생한다.
 
@@ -175,7 +175,7 @@ OneToMany와 ManyToOne으로 bidirectional 한 관계인 두 entity가 있을 �
     [error]     at com.avaje.ebeaninternal.server.persist.dml.DmlBeanPersister.execute(DmlBeanPersister.java:86)
     [error]     ... 45 more
 
-### bean 삭제시 왜래키 참조 무결성 에러 2
+### bean 삭제시 외래키 참조 무결성 에러 2
 
     [error] Test models.ProjectTest.delete failed: ERROR executing DML bindLog[] error[Referential integrity constraint violation: "FK_ASSIGNEE_PROJECT_2: PUBLIC.ASSIGNEE FOREIGN KEY(PROJECT_ID) REFERENCES PUBLIC.PROJECT(ID)"; SQL statement:\n delete from project where id=? and name=? and overview=? and vcs=? and siteurl=? and logo_path is null and owner=? and share_option=? and is_author_editable=? [23503-158]]
     [error]     at com.avaje.ebeaninternal.server.persist.dml.DmlBeanPersister.execute(DmlBeanPersister.java:116)
