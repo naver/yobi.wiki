@@ -1,3 +1,23 @@
+### sbt 0.11.3 에러
+
+sbt 0.11.3 이 저장소에 없다고 하면서 안되길래, 다음과 같이 수정한 것이 원인이 아닐까 의심했다.
+
+framework/build에서,
+
+    -PLAY_VERSION="2.0-SNAPSHOT"
+    +PLAY_VERSION="2.0.4"
+
+framework/sbt/play.boot.properties에서,
+
+    -  version: 2.0-SNAPSHOT
+    +  version: 2.0.4
+
+그래서 모든 수정을 원래대로 돌려놓으니(git stash) 놀랍게도 잘 동작했다. 그런데 이상한 것은 한번 잘 되기 시작하면 다시 2.0.4로 돌려놓아도 잘 된다는 점이다.
+
+### sbt.PlayExceptions$CompilationException: Compilation error [value LabelApp is not a member of object controllers.routes]
+
+해결책: 콘트롤러 메소드는 반드시 static 이어야 한다.
+
 ### Cannot register class [models.task.TaskBoard] in Ebean server
 
 `Bad type on operand stack in method models.task.TaskBoard.getUser()Lorg/codehaus/jackson/JsonNode; at offset 22`라는 에러가 원인이 되어 발생했다.
@@ -5,6 +25,14 @@
 원인: 모델의 property에 대한 getter로 착각될 수 있는 메소드를 만들었다. 위의 getUser() 메소드는 persistent property인 'user'를 얻으려고 의도하여 만든 것이 아니므로, @Transient를 붙여주어야 한다.
 
 간혹 clean-all로 해결되는 경우도 있다.
+
+원인2: play 2.1.x의 버그
+
+모델과는 아무런 상관도 없는 클래스의 메소드에서 이 에러가 난 일이 있다. @Transient도 안통함. See ~/mysrc/test/play/badtype
+
+    [RuntimeException: java.lang.VerifyError: Bad type on operand stack in method name.fraser.neil.plaintext.diff_match_patch.diff_cleanupSemanticLossless(Ljava/util/LinkedList;)V at offset 98]
+
+play 2.2.0에서는 문제가 생기지 않는다.
 
 ### No ScalarType registered for class models.enumeration.State
 
@@ -16,19 +44,12 @@ data binding을 하려고 하는데, type이 맞는 것이 없는 경우 발생�
 
 ### ManyToMany 관계에서 한쪽을 삭제했을 때 외래키 에러 발생
 
-해결책: 양쪽 모두가 ManyToMany로 상호참조하고 있어야 하며, 둘 중의 한쪽에는 mappedBy 설정도 해주어야 한다.
+원인: junction table에서 그 삭제한 쪽을 참조하고 있기 때문에 에러가 발생한다.
 
-예:
+해결책: cascade를 설정하여 junction table의 row도 같이 삭제되도록 한다.
 
-    class Issuelabel extends Model {
-        @ManyToMany(mappedBy="labels", fetch = FetchType.EAGER)
-        public Set<Issue> issues;
-    }
-
-    class Issue extends Model {
-        @ManyToMany(fetch = FetchType.EAGER)
-        public Set<IssueLabel> labels;
-    }
+    @ManyToMany(cascade = CascadeType.ALL)
+    public Set<User> receivers;
 
 ### bean 삭제시 존재하지 않는 컬럼을 찾으려다 에러가 발생함
 
@@ -252,9 +273,45 @@ See http://www.avaje.org/limitation.html
 
 evolution script가 생성되지 않을 것일 수 있다. `db/evolutions/default/*.sql`를 삭제해 볼 것.
 
+### github에서 받은 Play를 사용할 수 없다.
+
+다음과 같은 에러가 출력되면서 콘솔이 실행되지 않는다.
+
+    This project uses Play 2.1-RC2!
+    Update the Play sbt-plugin version to 2.1-SNAPSHOT (usually in project/plugins.sbt)
+
+일단 시키는 대로 해보면, sbt.ResolveException: unresolved dependency: play#sbt-plugin;2.1-SNAPSHOT: not found 예외를 만나게 된다.
+
+그냥 공식사이트에서 다운로드 받는 게 편하다.
+
 ### [error] Test utils.AccessControlTest.isAuthor failed: Database 'default' is in inconsistent state![An evolution has not been applied properly. Please check the problem and resolve it manually before marking it as resolved.]
 
 primary key(id)가 없는 entity가 있는지 확인할 것.
+
+### 컴파일 무한반복
+
+    Cannot load the JNotify native library (null)
+    Play will check file changes for each request, so expect degraded reloading performace.
+
+`play run`으로 실행했을 때 무한히 컴파일을 반복하는 문제가 발생하는 경우가 있다. `play start`로 실행하면 그런 문제가 발생하지 않는다.
+
+`play clean-all`하고 다시 빌드하면, 여전히 위의 메시지는 나타나지만 빌드가 무한반복되는 문제는 사라진다.
+
+다음의 exception이 원인인 것으로 보인다.
+
+    Caused by: java.lang.RuntimeException: Error initializing fshook_inotify library. linux error code #24, man errno for more info
+        at net.contentobjects.jnotify.linux.JNotify_linux.<clinit>(Unknown Source)
+        ... 61 more
+
+에러코드 #24는 EMFILE(Too many open files)인 것으로 보인다.
+
+### [IllegalStateException: No value]
+
+다음과 같은 코드에서 에러 발생
+
+    Form<IssueComment> commentForm = new Form<IssueComment>(IssueComment.class)
+        .bindFromRequest();
+    final IssueComment comment = commentForm.get();
 
 ### DB가 생기다 말아서 발생하는 문제들.
 
@@ -313,11 +370,17 @@ javax.persistence.PersistenceException: Error with [models.task.Card] It has not
 
 @Entity인 클래스가 superclass를 갖고 있다면 발생하는 에러. 아마 enhanced 되어야 할 것 같은 클래스가 subclassing되어있는 것으로 보여서 생기는 문제인듯. play의 경우 모든 entity가 Model을 상속하므로 이런 문제가 발생한다. `play run`으로 실행할때는 문제없도록 모종의 조치를 취하는 모양이다.
 
+컴파일시 거의 확실히 에러가 발생하게 되므로 Run/Debug Configuration의 Before Launch에서 Make는 삭제한다. 컴파일은 `play test`로 한다.
+
 컴파일러 옵션에 javaagent를 ebeanorm으로 설정해준다.
 
 See http://blog.matthieuguillermin.fr/2012/03/unit-testing-tricks-for-play-2-0-and-ebean/
 
 위 링크에 나온 것과 달리 javaagent로 avaje-ebeanorm-agent-3.1.1.jar 를 써도 잘 동작한다.
+
+설정의 예:
+
+    -ea -javaagent:/home/nori/src/Play20/repository/cache/org.avaje.ebeanorm/avaje-ebeanorm-agent/jars/avaje-ebeanorm-agent-3.1.1.jar
 
 ### unittest에서의 ebean의 bytecode enhanced
 
@@ -328,6 +391,8 @@ unittest에서는 ebean의 bytecode enhanced가 잘 동작하지 않는다.  int
 _ebean_intercept가 무시되므로 field access시 preSetter가 실행되지 않고, 따라서 field access로 값을 갱신해도 dirty 상태가 되지 않으므로, update()가 제대로 동작하지 않는다. 그러나 save()로 entity를 생성하는 것은 잘 동작한다. (save()로 갱신은 안됨)
 
 이상하게 테스트를 통해 실행된 것이라 할 지라도, entity에 정의한 메소드에서는 preSetter가 동작한다. 이유는 알 수 없다.
+
+User entity에서 derviated된 NullUser의 경우, id의 기본값이 null인데, field access로 이 값에 접근하면 null을 얻게되는 이상한 현상도 있었다. property access를 사용하면 정상적으로 -1이 반환된다.
 
 ### unittest에서 play의 setter/getter generation이 동작하지 않을 때
 
@@ -403,6 +468,10 @@ h2-browser를 통해 적용한다.
 
     RUNSCRIPT FROM 'nforge.h2.sql'
 
+### A fatal error has been detected by the Java Runtime Environment:
+
+See FatalErrorOnPlayFramework
+
 ### OptimisticLockException: Data has changed
 
 다음과 같은 예외가 발생한다면,
@@ -410,3 +479,169 @@ h2-browser를 통해 적용한다.
     [OptimisticLockException: Data has changed. updated [0] rows sql[update attachment set project_id=?, container_type=? where id=? and name=? and hash=? and project_id=? and container_type=? and mime_type=? and size=? and container_id=?] bind[null]]
 
 현재 update하려고 하는 entity가 이미 다른 곳에서 변경되었을 가능성이 있다.
+
+### 자꾸 존재하는 메소드가 존재하지 않는다며 컴파일 에러가 날 때
+
+다음과 같이 괜히 컴파일 에러가 난다면,
+
+    sbt.PlayExceptions$CompilationException: Compilation error[value deleteComment is not a member of controllers.ReverseCodeHistoryApp]
+            at sbt.PlayReloader$$anon$2$$anonfun$reload$2$$anonfun$apply$15$$anonfun$apply$16.apply(PlayReloader.scala:349) ~[na:na]
+            at sbt.PlayReloader$$anon$2$$anonfun$reload$2$$anonfun$apply$15$$anonfun$apply$16.apply(PlayReloader.scala:349) ~[na:na]
+            at scala.Option.map(Option.scala:133) ~[scala-library.jar:na]
+            at sbt.PlayReloader$$anon$2$$anonfun$reload$2$$anonfun$apply$15.apply(PlayReloader.scala:349) ~[na:na]
+            at sbt.PlayReloader$$anon$2$$anonfun$reload$2$$anonfun$apply$15.apply(PlayReloader.scala:346) ~[na:na]
+            at scala.Option.map(Option.scala:133) ~[scala-library.jar:na]
+
+`play clean`을 해본다.
+
+### BeanPropertyAssoc.createPropertyValue에서 NPE
+
+다음과 같은 코드의 마지막 줄에서,
+
+    ExpressionList<CodeComment> el1 = CodeComment.find.where().eq("project.id", project.id);
+    List<CodeComment> comments = el1.findList();
+
+다음과 같은 예외가 발생한다면,
+
+    ! @6eodpmf2c - Internal server error, for (GET) [/admin/foo/commit/c5c4c2bdb303498e63d42b3fe01e8294ab7d1d09] ->
+
+    play.api.Application$$anon$1: Execution exception[[NullPointerException: null]]
+            at play.api.Application$class.handleError(Application.scala:289) ~[play_2.10.jar:2.1.0]
+            at play.api.DefaultApplication.handleError(Application.scala:383) [play_2.10.jar:2.1.0]
+            at play.core.server.netty.PlayDefaultUpstreamHandler$$anon$2$$anonfun$handle$1.apply(PlayDefaultUpstreamHandler.scala:132) [play_2.10.jar:2.1.0]
+            at play.core.server.netty.PlayDefaultUpstreamHandler$$anon$2$$anonfun$handle$1.apply(PlayDefaultUpstreamHandler.scala:128) [play_2.10.jar:2.1.0]
+            at play.api.libs.concurrent.PlayPromise$$anonfun$extend1$1.apply(Promise.scala:113) [play_2.10.jar:2.1.0]
+            at play.api.libs.concurrent.PlayPromise$$anonfun$extend1$1.apply(Promise.scala:113) [play_2.10.jar:2.1.0]
+    java.lang.NullPointerException: null
+            at com.avaje.ebeaninternal.server.deploy.BeanPropertyAssoc.createElPropertyValue(BeanPropertyAssoc.java:126) ~[avaje-ebeanorm-server.jar:na]
+            at com.avaje.ebeaninternal.server.deploy.BeanPropertyAssocOne.buildElPropertyValue(BeanPropertyAssocOne.java:165) ~[avaje-ebeanorm-server.jar:na]
+            at com.avaje.ebeaninternal.server.deploy.BeanDescriptor.buildElGetValue(BeanDescriptor.java:1893) ~[avaje-ebeanorm-server.jar:na]
+            at com.avaje.ebeaninternal.server.deploy.BeanDescriptor.getElPropertyValue(BeanDescriptor.java:1861) ~[avaje-ebeanorm-server.jar:na]
+            at com.avaje.ebeaninternal.server.deploy.BeanDescriptor.getElPropertyDeploy(BeanDescriptor.java:1854) ~[avaje-ebeanorm-server.jar:na]
+            at com.avaje.ebeaninternal.server.expression.AbstractExpression.containsMany(AbstractExpression.java:45) ~[avaje-ebeanorm-server.jar:na]
+
+CodeComment의 project 필드에 ManyToOne annotation이 빠져있는 것이 원인일 수 있다.
+
+### not found: type Finder
+
+빌드 중에 Finder를 찾을 수 없다며 에러가 발생하기도 함
+
+[info] Compiling 92 Scala sources and 87 Java sources to /home/nori/mysrc/hive/target/scala-2.10/classes...
+[error] /home/nori/mysrc/hive/app/models/CodeComment.java:25: not found: type Finder
+[error]     public static Finder<Long, CodeComment> find
+[error]                   ^
+[error] one error found
+[error] (compile:compile) Compilation failed
+[error] application -
+
+이건 sbt 버그라고 한다.
+
+### package play.test does not exist
+
+다음과 같은 에러가 발생할 수 있는데,
+
+    [error] /home/nori/mysrc/hive/app/utils/Config.java:60: error: package play.test does not exist
+    [error]         Map<String, String> config = play.test.Helpers.inMemoryDatabase();
+    [error]                                               ^
+    [error] 1 error
+    [error] (compile:compile) javac returned nonzero exit code
+
+play.test 패키지는 테스트에서만 사용가능한듯.
+
+### [error] (compile:copy-resources) Error wrapping InputStream in GZIPInputStream: java.io.EOFException
+
+play compile 혹은 clean 등을 수행했을 때 만날 수 있는 에러. 소스코드를 nfs로 마운트한 경우에 생길 수 있음.
+
+해결책은 아직 발견되지 않았다.
+
+### return type controllers.IssueApp.SearchCondition is not compatible with void
+
+가끔 setter를 직접 만들면 이렇게 문제가 생기는 경우가 있다. 해당 클래스는 model을 상속받지 않았고 entity도 아니었으나 form binding과 querystring binding을 동시에 하고 있었다.
+
+[error]   return type controllers.IssueApp.SearchCondition is not compatible with void
+[error] /home/nori/mysrc/hive/app/controllers/IssueApp.java:74: error: setOrderDir(String) in controllers.IssueApp.SearchCondition cannot override setOrderDir(String) in controllers.AbstractPostingApp.SearchCondition
+[error]         public SearchCondition setOrderDir(String orderDir) {
+[error]                                ^
+[error]   return type controllers.IssueApp.SearchCondition is not compatible with void
+[error] /home/nori/mysrc/hive/app/controllers/IssueApp.java:79: error: setFilter(String) in controllers.IssueApp.SearchCondition cannot override setFilter(String) in controllers.AbstractPostingApp.SearchCondition
+[error]         public SearchCondition setFilter(String filter) {
+[error]                                ^
+[error]   return type controllers.IssueApp.SearchCondition is not compatible with void
+[error] /home/nori/mysrc/hive/app/controllers/IssueApp.java:84: error: setPageNum(int) in controllers.IssueApp.SearchCondition cannot override setPageNum(int) in controllers.AbstractPostingApp.SearchCondition
+[error]         public SearchCondition setPageNum(int pageNum) {
+[error]                                ^
+[error]   return type controllers.IssueApp.SearchCondition is not compatible with void
+[error] 4 errors
+[error] (compile:compile) javac returned nonzero exit code
+[error] application -
+
+### id
+
+ebean에는 id가 순서대로 매겨지는 것을 보장한다는 말이 없다. 그리고 sequence로 실제 해보면 순서대로 매겨지지 않는다. autoincrement라면 순서대로 될지도.
+
+See
+* http://www.playframework.com/documentation/2.1.0/JavaEbean
+* ebean-userguide의 10.3. Batched fetch of Db Sequences에
+
+### PersistenceException: Error loading on models.NotificationEvent.eventType
+
+AbstractPostingApp의 inner interface였던 Notification을 models 패키지로 옮기자 이런 예외가 발생했다. controllers 패키지로 옮겼을 때는 아무런 문제가 없었다. models.support로 옮겨도 안됨.
+
+    play.api.Application$$anon$1: Execution exception[[PersistenceException: Error loading on models.NotificationEvent.eventType]]
+            at play.api.Application$class.handleError(Application.scala:289) ~[play_2.10.jar:2.1.0]
+            at play.api.DefaultApplication.handleError(Application.scala:383) ~[play_2.10.jar:2.1.0]
+            at play.core.server.netty.PlayDefaultUpstreamHandler$$anon$2$$anonfun$handle$1.apply(PlayDefaultUpstreamHandler.scala:132) ~[play_2.10.jar:2.1.0]
+            at play.core.server.netty.PlayDefaultUpstreamHandler$$anon$2$$anonfun$handle$1.apply(PlayDefaultUpstreamHandler.scala:128) ~[play_2.10.jar:2.1.0]
+            at play.api.libs.concurrent.PlayPromise$$anonfun$extend1$1.apply(Promise.scala:117) ~[play_2.10.jar:2.1.0]
+            at play.api.libs.concurrent.PlayPromise$$anonfun$extend1$1.apply(Promise.scala:117) ~[play_2.10.jar:2.1.0]
+    javax.persistence.PersistenceException: Error loading on models.NotificationEvent.eventType
+            at com.avaje.ebeaninternal.server.query.SqlBeanLoad.load(SqlBeanLoad.java:113) ~[avaje-ebeanorm-server-3.1.2.jar:na]
+            at com.avaje.ebeaninternal.server.deploy.BeanProperty.load(BeanProperty.java:600) ~[avaje-ebeanorm-server-3.1.2.jar:na]
+            at com.avaje.ebeaninternal.server.query.SqlTreeNodeBean.load(SqlTreeNodeBean.java:257) ~[avaje-ebeanorm-server-3.1.2.jar:na]
+            at com.avaje.ebeaninternal.server.query.SqlTreeNodeManyRoot.load(SqlTreeNodeManyRoot.java:29) ~[avaje-ebeanorm-server-3.1.2.jar:na]
+            at com.avaje.ebeaninternal.server.query.SqlTreeNodeBean.load(SqlTreeNodeBean.java:289) ~[avaje-ebeanorm-server-3.1.2.jar:na]
+            at com.avaje.ebeaninternal.server.query.CQuery.readRow(CQuery.java:526) ~[avaje-ebeanorm-server-3.1.2.jar:na]
+    Caused by: org.h2.jdbc.JdbcSQLException: Data conversion error converting "PULL_REQUEST_MERGED" [22018-168]
+            at org.h2.message.DbException.getJdbcSQLException(DbException.java:329) ~[h2-1.3.168.jar:1.3.168]
+            at org.h2.message.DbException.get(DbException.java:158) ~[h2-1.3.168.jar:1.3.168]
+            at org.h2.value.Value.convertTo(Value.java:852) ~[h2-1.3.168.jar:1.3.168]
+            at org.h2.value.Value.getInt(Value.java:417) ~[h2-1.3.168.jar:1.3.168]
+            at org.h2.jdbc.JdbcResultSet.getInt(JdbcResultSet.java:307) ~[h2-1.3.168.jar:1.3.168]
+            at com.avaje.ebeaninternal.server.type.RsetDataReader.getInt(RsetDataReader.java:119) ~[avaje-ebeanorm-server-3.1.2.jar:na]
+    Caused by: java.lang.NumberFormatException: For input string: "PULL_REQUEST_MERGED"
+            at java.lang.NumberFormatException.forInputString(NumberFormatException.java:65) ~[na:1.7.0_25]
+            at java.lang.Integer.parseInt(Integer.java:492) ~[na:1.7.0_25]
+            at java.lang.Integer.parseInt(Integer.java:527) ~[na:1.7.0_25]
+            at org.h2.value.Value.convertTo(Value.java:809) ~[h2-1.3.168.jar:1.3.168]
+            at org.h2.value.Value.getInt(Value.java:417) ~[h2-1.3.168.jar:1.3.168]
+            at org.h2.jdbc.JdbcResultSet.getInt(JdbcResultSet.java:307) ~[h2-1.3.168.jar:1.3.168]
+
+원인: `NotificationEvent.eventType`의 값들이 DB에는 문자열로 저장되어 있는데, 모델에서는 이 값을 숫자로 읽도록 되어 있어서(ordinal) 예외가 발생했다.
+
+해결책:
+* enum을 persist하는 방법이 정확히 정의되지 않은 경우 발생할 수 있다. enum의 각 값마다 @EnumValue 를 이용해서 어떤 문자열로 저장되는지 명시해야한다. 그러지 않으면 임의로 동작하는 것으로 보이는
+* 같은 enum을 저장하는 방법이 그 enum을 사용하는 곳 마다 다른 경우(어디서는 ordinal, 어디서는 string) 어떤 규칙이 적용될 지 알 수 없다. hibernate는 이런 경우에도 잘 동작한다. ebean의 버그인듯.
+
+### exception when typing play.Project.javaCore
+
+play 실행시 다음과 같은 에러가 발생하면,
+
+    exception when typing play.Project.javaCore
+    class file needed by PlayReloader is missing.
+    reference type SBTLink of package play.core refers to nonexisting symbol. in file /home/nori/mysrc/yobi/project/Build.scala
+    scala.tools.nsc.symtab.Types$TypeError: class file needed by PlayReloader is missing.
+    reference type SBTLink of package play.core refers to nonexisting symbol.
+
+play 프레임워크의 repository/cache를 지우고 다시 해볼 것 (모두 다시 받아야 하므로 매우 시간이 많이 걸림)
+
+### idea에서 unittest 실행시 java.lang.NoClassDefFoundError: org/hamcrest/SelfDescribing
+
+intellij idea에서 unittest를 실행하면 java.lang.NoClassDefFoundError: org/hamcrest/SelfDescribing 에러가 나는데 아무리해도 Project Structure에 추가가 안됨
+
+### java.lang.RuntimeException: Error reading annotations for models.User
+
+models.User가 entity가 아닌 경우 발생
+
+### 아무 이유 없이 테스트가 실행되지 않음
+
+play clean 해본다.
