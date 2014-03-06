@@ -34,6 +34,32 @@ framework/sbt/play.boot.properties에서,
 
 play 2.2.0에서는 문제가 생기지 않는다.
 
+### Cannot register class [models.Watch] in Ebean server
+
+    play.api.Configuration$$anon$1: Configuration error[Cannot register class [models.Watch] in Ebean server]
+            at play.api.Configuration$.play$api$Configuration$$configError(Configuration.scala:80) ~[play_2.10.jar:2.1.0]
+            at play.api.Configuration.reportError(Configuration.scala:558) ~[play_2.10.jar:2.1.0]
+            at play.Configuration.reportError(Configuration.java:298) ~[play_2.10.jar:2.1.0]
+            at play.db.ebean.EbeanPlugin.onStart(EbeanPlugin.java:71) ~[play-java-ebean_2.10.jar:2.1.0]
+            at play.api.Play$$anonfun$start$1$$anonfun$apply$mcV$sp$1.apply(Play.scala:63) ~[play_2.10.jar:2.1.0]
+            at play.api.Play$$anonfun$start$1$$anonfun$apply$mcV$sp$1.apply(Play.scala:63) ~[play_2.10.jar:2.1.0]
+    Caused by: java.lang.NoClassDefFoundError: com/avaje/ebean/bean/EnhancedTransactional
+            at java.lang.ClassLoader.defineClass1(Native Method) ~[na:1.7.0_45]
+            at java.lang.ClassLoader.defineClass(ClassLoader.java:800) ~[na:1.7.0_45]
+            at java.security.SecureClassLoader.defineClass(SecureClassLoader.java:142) ~[na:1.7.0_45]
+            at java.net.URLClassLoader.defineClass(URLClassLoader.java:449) ~[na:1.7.0_45]
+            at java.net.URLClassLoader.access$100(URLClassLoader.java:71) ~[na:1.7.0_45]
+            at java.net.URLClassLoader$1.run(URLClassLoader.java:361) ~[na:1.7.0_45]
+    Caused by: java.lang.ClassNotFoundException: com.avaje.ebean.bean.EnhancedTransactional
+            at java.net.URLClassLoader$1.run(URLClassLoader.java:366) ~[na:1.7.0_45]
+            at java.net.URLClassLoader$1.run(URLClassLoader.java:355) ~[na:1.7.0_45]
+            at java.security.AccessController.doPrivileged(Native Method) ~[na:1.7.0_45]
+            at java.net.URLClassLoader.findClass(URLClassLoader.java:354) ~[na:1.7.0_45]
+            at java.lang.ClassLoader.loadClass(ClassLoader.java:425) ~[na:1.7.0_45]
+            at java.lang.ClassLoader.loadClass(ClassLoader.java:358) ~[na:1.7.0_45]
+
+See https://github.com/playframework/playframework/issues/1528
+
 ### No ScalarType registered for class models.enumeration.State
 
 data binding을 하려고 하는데, type이 맞는 것이 없는 경우 발생한다.
@@ -575,6 +601,8 @@ play compile 혹은 clean 등을 수행했을 때 만날 수 있는 에러. 소�
 [error] (compile:compile) javac returned nonzero exit code
 [error] application -
 
+`play clean`으로 해결되기도 한다.
+
 ### id
 
 ebean에는 id가 순서대로 매겨지는 것을 보장한다는 말이 없다. 그리고 sequence로 실제 해보면 순서대로 매겨지지 않는다. autoincrement라면 순서대로 될지도.
@@ -645,3 +673,49 @@ models.User가 entity가 아닌 경우 발생
 ### 아무 이유 없이 테스트가 실행되지 않음
 
 play clean 해본다.
+
+### [error] (*:update) sbt.ResolveException: unresolved dependency: com.typesafe.play#sbt-plugin;2.2-SNAPSHOT: not found
+
+project/build.properties에서 sbt 버전을 현재 Play가 사용하는 버전으로 맞춘다.
+
+### java.lang.VerifyError: Stack map does not match the one at exception handler 353
+
+intellij에서 catch block을 collapse 해주길래 그렇게 했더니만 이 에러가 난다.
+
+    play.api.Application$$anon$1: Execution exception[[RuntimeException: java.lang.VerifyError: Stack map does not match the one at exception handler 353
+    Exception Details:
+    Location:
+        playRepository/GitRepository.cloneAndFetch(Lmodels/PullRequest;LplayRepository/GitRepository$AfterCloneAndFetchOperation;)V @353: astore_3
+    Reason:
+        Type 'java/io/IOException' (current frame, stack[0]) is not assignable to 'org/eclipse/jgit/api/errors/GitAPIException' (stack map, stack[0])
+    Current Frame:
+        bci: @2
+        flags: { }
+        locals: { 'models/PullRequest', 'playRepository/GitRepository$AfterCloneAndFetchOperation', null }
+        stack: { 'java/io/IOException' }
+    Stackmap Frame:
+        bci: @353
+        flags: { }
+        locals: { 'models/PullRequest', 'playRepository/GitRepository$AfterCloneAndFetchOperation', 'org/eclipse/jgit/lib/Repository' }
+        stack: { 'org/eclipse/jgit/api/errors/GitAPIException' }
+
+SeeAlso http://yobi.navercorp.com/dlab/hive/pullRequest/413#comment-2233
+
+### direct field access 시 null을 리턴함
+
+thread.pullRequest.number 가 항상 null을 리턴하길래 확인해보니 스칼라 코드에서는 lazy loading이 동작하지 않는 모양이다:
+> (2) Enhancement of direct Ebean field access (enabling lazy loading) is only applied to Java classes, not to Scala. Thus, direct field access from Scala source files (including standard Play templates) does not invoke lazy loading, often resulting in empty (unpopulated) entity fields. To ensure the fields get populated, either (a) manually create getter/setters and call them instead, or (b) ensure the entity is fully populated before accessing the fields.
+
+See http://www.playframework.com/documentation/2.2.x/JavaEbean
+
+자바 코드에서도 그런 경우가 있는데 원인 불명. See http://yobi.navercorp.com/dlab/hive/commit/cb28895ef37214624873c3a6e197360d1d3d8604
+
+### 존재하지 않는 column을 찾으려 함
+
+다음과 같이 존재하지 않는 column을 조건으로 하는 이상한 쿼리를 실행하는 경우가 있다.
+
+    select t0.id c0
+    from n4user t0
+    where (issue_id) in (?)
+
+Assignee를 삭제하려 하니 이런 문제가 발생했는데, issue에 대한 cascading을 제거하니 문제가 사라짐
