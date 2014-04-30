@@ -60,6 +60,8 @@ play 2.2.0에서는 문제가 생기지 않는다.
 
 See https://github.com/playframework/playframework/issues/1528
 
+play-2.1.1 이상 버전을 쓰지 말고 play-2.1.0을 쓰면 문제가 재현되지 않기도 한다.
+
 ### No ScalarType registered for class models.enumeration.State
 
 data binding을 하려고 하는데, type이 맞는 것이 없는 경우 발생한다.
@@ -719,3 +721,45 @@ See http://www.playframework.com/documentation/2.2.x/JavaEbean
     where (issue_id) in (?)
 
 Assignee를 삭제하려 하니 이런 문제가 발생했는데, issue에 대한 cascading을 제거하니 문제가 사라짐
+
+### sequence
+
+ebean을 save할 때 id를 직접 지정하면 sequence가 증가하지 않는 것으로 보인다. 따라서 그렇게 한 경우 다음번 save에서 다음과 같은 에러를 유발할 수 있다.
+
+    [error] Test models.OrganizationTest.create failed: ERROR executing DML bindLog[] error[Unique index or primary key violation: "PRIMARY_KEY_D ON PUBLIC.ORGANIZATION(ID)"; SQL statement:\n insert into organization (id, name, cr
+    eated, descr) values (?,?,?,?) [23505-168]]
+    [error]     at com.avaje.ebeaninternal.server.persist.dml.DmlBeanPersister.execute(DmlBeanPersister.java:97)
+    [error]     at com.avaje.ebeaninternal.server.persist.dml.DmlBeanPersister.insert(DmlBeanPersister.java:57)
+    [error]     at com.avaje.ebeaninternal.server.persist.DefaultPersistExecute.executeInsertBean(DefaultPersistExecute.java:72)
+    [error]     at com.avaje.ebeaninternal.server.core.PersistRequestBean.executeNow(PersistRequestBean.java:481)
+    [error]     at com.avaje.ebeaninternal.server.core.PersistRequestBean.executeOrQueue(PersistRequestBean.java:511)
+    [error]     at com.avaje.ebeaninternal.server.persist.DefaultPersister.insert(DefaultPersister.java:387)
+    [error]     at com.avaje.ebeaninternal.server.persist.DefaultPersister.saveEnhanced(DefaultPersister.java:326)
+    [error]     at com.avaje.ebeaninternal.server.persist.DefaultPersister.saveRecurse(DefaultPersister.java:296)
+    [error]     at com.avaje.ebeaninternal.server.persist.DefaultPersister.save(DefaultPersister.java:263)
+    [error]     at com.avaje.ebeaninternal.server.core.DefaultServer.save(DefaultServer.java:1610)
+    [error]     at com.avaje.ebeaninternal.server.core.DefaultServer.save(DefaultServer.java:1600)
+    [error]     at com.avaje.ebean.Ebean.save(Ebean.java:505)
+    [error]     at play.db.ebean.Model.save(Model.java:91)
+    [error]     at models.OrganizationTest.create(OrganizationTest.java:47)
+
+이러한 이유 때문에 yaml로 데이터를 추가할 때 id를 지정하지 않는 것이 좋다.
+
+### view에서 이유를 알 수 없는 컴파일에러가 발생할 때
+
+예:
+
+    [info] Compiling 2 Scala sources and 6 Java sources to /home/nori/mysrc/yobi/target/scala-2.10/classes...
+    [error] /home/nori/mysrc/yobi/app/views/git/viewChanges.scala.html:138: not enough arguments for method urlToCommentThread: (project: models.Project, thread: models.CommentThread)String.
+    [error] Unspecified value parameter thread.
+    [error]                                 <a href="@DiffRenderer.urlToCommentThread(thread)" class="review-card @thread.state.toString().toLowerCase()">
+    [error]                                                                          ^
+    [error] /home/nori/mysrc/yobi/app/views/reviewthread/partial_list.scala.html:41: not enough arguments for method urlToCommentThread: (project: models.Project, thread: models.CommentThread)String.
+    [error] Unspecified value parameter thread.
+    [error]                 <a href="@DiffRenderer.urlToCommentThread(thread)" class="title">
+    [error]                                                          ^
+    [error] two errors found
+    [error] (compile:compile) Compilation failed
+    [error] application -
+
+해결책: play clean
