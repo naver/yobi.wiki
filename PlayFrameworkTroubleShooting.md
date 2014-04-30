@@ -764,7 +764,9 @@ ebean을 save할 때 id를 직접 지정하면 sequence가 증가하지 않는 �
 
 해결책: play clean
 
-### @Transactional 안에서 객체의 값이 제대로 읽혀오지 않고 null일 때
+### @Transactional 안에서 ebean을 통해 entity를 가져왔을 때 property가 null이 되는 문제
+
+#### 원인
 
 ```
     @Transactional
@@ -789,9 +791,9 @@ ebean을 save할 때 id를 직접 지정하면 sequence가 증가하지 않는 �
 
 따라서 // 3에서 `issue.number`의 값(참고로 number의 타입은 Long)은 null이 나오고, 그 값을 `lastIssueNumber`(참고로 lastIssueNumber의 타입은 long)에 대입하려다 NullPointerException이 발생합니다.
 
-해결책
+#### 해결책
 
-> 트랜잭션 내에서 한번 읽어온 데이터를 다시 읽어와 사용할 필요가 있을 때에는 반드시 refresh()를 사용하는게 안전하다.
+트랜잭션 내에서 한번 읽어온 데이터를 다시 읽어와 사용할 필요가 있을 때에는 반드시 refresh()를 사용하는게 안전하다.
 
 예
 
@@ -802,3 +804,78 @@ ebean을 save할 때 id를 직접 지정하면 sequence가 증가하지 않는 �
         lastIssueNumber = issue.number;
     }
 ```
+
+#### 자세한 원인 (ebean 내부 분석)
+
+다음과 같이 SqlBeanLoad.java:85 에서 sqlBeanLoad의 bean 멤버가 null이면 property를 불러오지 않는다.
+
+		if ((bean == null) 
+			|| (excludes != null && excludes.contains(prop.getName()))
+			|| (type != null && !prop.isAssignableFrom(type))){
+
+			// ignore this property 
+			// ... null: bean already in persistence context
+			// ... excludes: partial bean that is lazy loading
+			// ... type: inheritance and not assignable to this instance
+			
+		    prop.loadIgnore(ctx);
+			return null;
+		}
+
+sqlBeanLoad의 bean 멤버가 null이 된 것은, SqlTreeNodeBean.java이 context에 이미 그 bean이 있을 때는 새로 불러오지 않고 그냥 null로 두기 때문이다.
+		
+				// check the PersistenceContext to see if the bean already exists
+				contextBean = persistenceContext.putIfAbsent(id, localBean);
+				if (contextBean == null){
+                    // bean just added to the persistenceContext
+                    contextBean = localBean;                    				    
+				} else {
+					// bean already exists in persistenceContext
+					if (queryMode.isLoadContextBean()){
+						// refresh it anyway (lazy loading for example)
+						localBean = contextBean;
+						if (localBean instanceof EntityBean){
+						    // temporarily turn off interception during load
+						    ((EntityBean)localBean)._ebean_getIntercept().setIntercepting(false);
+						}
+					} else {
+					    // ignore the DB data...
+						localBean = null;	
+					}
+				}
+
+		SqlBeanLoad sqlBeanLoad = new SqlBeanLoad(ctx, localType, localBean, queryMode);
+
+위 코드에서 context에 bean이 있으므로, if 분기에 따라 localBean이 null이 되는데, 이게 나중에 sqlBeanLoad.bean이 된다. sqlBeanLoad는 다음과 같이 생성되며(SqlTreeNodeBean.java):
+
+		SqlBeanLoad sqlBeanLoad = new SqlBeanLoad(ctx, localType, localBean, queryMode);
+
+SqlbeanLoad의 생성자에서 넘겨받은 bean 매개변수로 멤버 bean을 설정하기 때문이다(SqlBeanLoad.java):
+
+	public SqlBeanLoad(DbReadContext ctx, Class<?> type, Object bean, Mode queryMode) {
+	
+		this.ctx = ctx;
+		this.rawSql = ctx.isRawSql();
+		this.type = type;
+		this.isLazyLoad = queryMode.equals(Mode.LAZYLOAD_BEAN);
+		this.bean = bean;
+		
+        if (bean instanceof EntityBean) {
+            EntityBeanIntercept ebi = ((EntityBean) bean)._ebean_getIntercept();
+
+            this.excludes = isLazyLoad ? ebi.getLoadedProps() : null;
+            if (excludes != null) {
+                // lazy loading a "Partial Object"... which already
+                // contains some properties and perhaps some oldValues
+                // and these will need to be maintained...
+                originalOldValues = ebi.getOldValues();
+            } else {
+                originalOldValues = null;
+            }
+            this.setOriginalOldValues = originalOldValues != null;
+        } else {
+            this.excludes = null;
+            this.originalOldValues = null;
+            this.setOriginalOldValues = false;
+        }
+	}
