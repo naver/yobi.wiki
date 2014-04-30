@@ -763,3 +763,42 @@ ebean을 save할 때 id를 직접 지정하면 sequence가 증가하지 않는 �
     [error] application -
 
 해결책: play clean
+
+### @Transactional 안에서 객체의 값이 제대로 읽혀오지 않고 null일 때
+
+```
+    @Transactional
+    public Long increaseLastIssueNumber() {
+        if (this.issues != null && lastIssueNumber < this.issues.size() ){ // 1
+            fixLastIssueNumber();
+        }
+        lastIssueNumber++;
+        update();
+        return lastIssueNumber;
+    }
+
+    public void fixLastIssueNumber() {
+        Issue issue = Issue.finder.where().eq("project.id", id).order().desc("number").findList().get(0); // 2
+        lastIssueNumber = issue.number; // 3
+    }
+```
+
+// 1에서 this.issues를 실행하면서 List<Issue> 객체를 만들게 되는데 이때 해당 콜렉션에는 Issue의 id값만 채워져 있고 나머지 값들은 null이거나 primitive 타입의 기본값이 채워진 객체가 채워집니다. @xToMany의 fetch 속성이 기본으로 `FetchType.LAZY`이기 떄문입니다.
+
+// 2에서 다시 이 프로젝트의 Issue 콜렉션을 `findList()`하지만 이때에 읽어온 데이터는 무시하는 일이 발생합니다. Ebean이 내부적으로 이미 Persistent Context에 동일한 객체가 있을 때는 DB에서 일거온 데이터를 무시하도록 코딩이 되어있습니다.
+
+따라서 // 3에서 `issue.number`의 값(참고로 number의 타입은 Long)은 null이 나오고, 그 값을 `lastIssueNumber`(참고로 lastIssueNumber의 타입은 long)에 대입하려다 NullPointerException이 발생합니다.
+
+해결책
+
+> 트랜잭션 내에서 한번 읽어온 데이터를 다시 읽어와 사용할 필요가 있을 때에는 반드시 refresh()를 사용하는게 안전하다.
+
+예
+
+```
+    public void fixLastIssueNumber() {
+        Issue issue = Issue.finder.where().eq("project.id", id).order().desc("number").findList().get(0);
+        issue.refresh();
+        lastIssueNumber = issue.number;
+    }
+```
