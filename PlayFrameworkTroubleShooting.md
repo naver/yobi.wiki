@@ -879,3 +879,26 @@ SqlbeanLoad의 생성자에서 넘겨받은 bean 매개변수로 멤버 bean을 
             this.setOriginalOldValues = false;
         }
 	}
+
+### static 메소드에서 private field 업데이트 불가
+
+예:
+
+    @Entity
+    public class Target extends Model {
+        private int value;
+
+        // 잘 동작함
+        static public increaseValue() {
+            value++;
+            update();
+        }
+
+        // 안 동작함
+        static public increaseValue(Target target) {
+            target.value++;
+            target.update();
+        }
+    }
+
+원인: 어째선지 static 메소드에서 private field에 접근할 때는 ebean enhancement가 동작하지 않는다. 따라서 필드의 값을 고쳐도 bean이 dirty상태가 되지 않으므로, update 메소드를 호출해도 DB에서 필드의 값이 갱신되지 않는다.
