@@ -902,3 +902,32 @@ SqlbeanLoad의 생성자에서 넘겨받은 bean 매개변수로 멤버 bean을 
     }
 
 원인: 어째선지 static 메소드에서 private field에 접근할 때는 ebean enhancement가 동작하지 않는다. 따라서 필드의 값을 고쳐도 bean이 dirty상태가 되지 않으므로, update 메소드를 호출해도 DB에서 필드의 값이 갱신되지 않는다.
+
+### Play 2.3에서 Unable to create or alter sequence 에러
+
+다음과 같은 에러가 발생하는 경우가 있다.
+
+    [error] play - Unable to create or alter sequence "POSTING_SEQ" because of invalid attributes (start value "0", min value "1", max value "9223372036854775807", increment "1"); SQL statement:
+CREATE SEQUENCE posting_seq START WITH post_seq.currval [90009-175] [ERROR:90009, SQLSTATE:90009]
+
+원인: Play 2.3에서 사용하는 h2database 1.3.175에 sequence를 생성하거나 수정할 수 없는 버그가 있기 때문이다.
+
+해결책: h2database 1.3.176을 사용한다.
+
+1. 기존에 설치되어있던 h2database를 삭제한다.
+
+    rm -r ~/.ivy2/cache/com.h2database/h2
+
+2. play-jdbc와 sbt-plugin이 h2database 1.3.175가 아닌 1.3.176을 의존하게 고친다.
+
+   ~/.ivy2/cache/com.typesafe.play/play-jdbc_2.10/ivy-2.3.6.xml에서 다음과 같이 h2database 버전을 1.3.176으로 고친다.
+
+       <dependency org="com.h2database" name="h2" rev="1.3.176" force="true" conf="compile->compile(*),master(*);runtime->runtime(*)"/>
+
+   ~/.ivy2/cache/scala_2.10/sbt_0.13/com.typesafe.play/sbt-plugin/ivy-2.3.6.xml에서도 다음과 같이 h2database 버전을 1.3.176으로 고친다.
+
+       <dependency org="com.h2database" name="h2" rev="1.3.176" conf="compile->default(compile)"/>
+
+3. 다시 컴파일하면, h2database 1.3.176을 받아온다.
+
+    activator compile
