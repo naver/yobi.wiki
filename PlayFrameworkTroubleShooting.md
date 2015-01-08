@@ -920,11 +920,11 @@ CREATE SEQUENCE posting_seq START WITH post_seq.currval [90009-175] [ERROR:90009
 
 2. play-jdbc와 sbt-plugin이 h2database 1.3.175가 아닌 1.3.176을 의존하게 고친다.
 
-   ~/.ivy2/cache/com.typesafe.play/play-jdbc_2.10/ivy-2.3.6.xml에서 다음과 같이 h2database 버전을 1.3.176으로 고친다.
+   ~/.ivy2/cache/com.typesafe.play/play-jdbc_2.10/ivy-2.3.6.xml:
 
        <dependency org="com.h2database" name="h2" rev="1.3.176" force="true" conf="compile->compile(*),master(*);runtime->runtime(*)"/>
-
-   ~/.ivy2/cache/scala_2.10/sbt_0.13/com.typesafe.play/sbt-plugin/ivy-2.3.6.xml에서도 다음과 같이 h2database 버전을 1.3.176으로 고친다.
+에서도 다음과 같이 h2database 버전을 1.3.176으로 고친다.
+   ~/.ivy2/cache/scala_2.10/sbt_0.13/com.typesafe.play/sbt-plugin/ivy-2.3.6.xml:
 
        <dependency org="com.h2database" name="h2" rev="1.3.176" conf="compile->default(compile)"/>
 
