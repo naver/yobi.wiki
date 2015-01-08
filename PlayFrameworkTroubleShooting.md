@@ -916,18 +916,18 @@ CREATE SEQUENCE posting_seq START WITH post_seq.currval [90009-175] [ERROR:90009
 
 1. 기존에 설치되어있던 h2database를 삭제한다.
 
-    rm -r ~/.ivy2/cache/com.h2database/h2
+        rm -r ~/.ivy2/cache/com.h2database/h2
 
 2. play-jdbc와 sbt-plugin이 h2database 1.3.175가 아닌 1.3.176을 의존하게 고친다.
 
    ~/.ivy2/cache/com.typesafe.play/play-jdbc_2.10/ivy-2.3.6.xml:
 
-       <dependency org="com.h2database" name="h2" rev="1.3.176" force="true" conf="compile->compile(*),master(*);runtime->runtime(*)"/>
-에서도 다음과 같이 h2database 버전을 1.3.176으로 고친다.
+        <dependency org="com.h2database" name="h2" rev="1.3.176" force="true" conf="compile->compile(*),master(*);runtime->runtime(*)"/>
+
    ~/.ivy2/cache/scala_2.10/sbt_0.13/com.typesafe.play/sbt-plugin/ivy-2.3.6.xml:
 
-       <dependency org="com.h2database" name="h2" rev="1.3.176" conf="compile->default(compile)"/>
+        <dependency org="com.h2database" name="h2" rev="1.3.176" conf="compile->default(compile)"/>
 
 3. 다시 컴파일하면, h2database 1.3.176을 받아온다.
 
-    activator compile
+        activator compile
